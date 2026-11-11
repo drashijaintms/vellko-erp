@@ -94,8 +94,8 @@ export const seoRoutes = {
     },
     {
       "@type": "ContactPage",
-      "@id": "https://vellkoerp.com/contact-us/#contactpage",
-      "url": "https://vellkoerp.com/contact-us/",
+      "@id": "https://vellkoerp.com/contact/#contactpage",
+      "url": "https://vellkoerp.com/contact",
       "name": "Contact Vellko ERP",
       "description": "Contact Vellko ERP for product information, ERP software demos, implementation support and business enquiries.",
       "isPartOf": {
@@ -3222,7 +3222,27 @@ export function findBlogInCollection(slug, collection) {
  * and sets canonical and hreflangs to the exact current URL!
  */
 export function getSeoForPath(pathname, blogData = null) {
-  const normalizedPath = (!pathname || pathname === '/') ? '/' : pathname.replace(/\/+$/, '');
+  let normalizedPath = (!pathname || pathname === '/') ? '/' : pathname.replace(/\/+$/, '');
+
+  // Normalize legacy /page/ or /pages/ paths
+  if (/^\/pages?\//i.test(normalizedPath)) {
+    let stripped = normalizedPath.replace(/^\/pages?\//i, '/');
+    if (stripped === '/about-us') stripped = '/about';
+    if (stripped === '/contact-us') stripped = '/contact';
+    if (stripped === '/ecommerce-erp') stripped = '/e-commerce-erp';
+    if (stripped === '/terms') stripped = '/terms-and-conditions';
+    if (/^\/\d+$/.test(stripped)) stripped = '/blog';
+    normalizedPath = stripped;
+  } else if (/^\/pages?$/i.test(normalizedPath)) {
+    normalizedPath = '/';
+  } else if (normalizedPath === '/about-us') {
+    normalizedPath = '/about';
+  } else if (normalizedPath === '/contact-us') {
+    normalizedPath = '/contact';
+  } else if (normalizedPath === '/terms') {
+    normalizedPath = '/terms-and-conditions';
+  }
+
   const pageUrl = `${BASE_URL}${normalizedPath === '/' ? '/' : normalizedPath}`;
 
   if (blogData) {

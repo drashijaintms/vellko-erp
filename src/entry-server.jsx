@@ -54,8 +54,11 @@ export function render(url) {
         <Route path="/service-business-erp" element={<ServiceBusinessErp />} />
         <Route path="/healthcare-erp" element={<HealthcareErp />} />
         <Route path="/about" element={<AboutUs />} />
+        <Route path="/about-us" element={<AboutUs />} />
         <Route path="/contact" element={<ContactUs />} />
+        <Route path="/contact-us" element={<ContactUs />} />
         <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
+        <Route path="/terms" element={<TermsAndConditions />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
       </Routes>
       {!isAdminRoute && <Footer />}

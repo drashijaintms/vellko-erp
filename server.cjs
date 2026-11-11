@@ -74,6 +74,37 @@ app.use((req, res, next) => {
   next();
 });
 
+// Legacy /page/ and /pages/ 301 Permanent Redirects
+app.use((req, res, next) => {
+  const p = req.path.toLowerCase();
+  if (p === '/ecommerce-erp') return res.redirect(301, '/e-commerce-erp');
+  if (p === '/about-us') return res.redirect(301, '/about');
+  if (p === '/contact-us') return res.redirect(301, '/contact');
+  if (p === '/terms') return res.redirect(301, '/terms-and-conditions');
+
+  if (/^\/blog\/pages?\/[0-9]+$/i.test(p) || /^\/pages?\/[0-9]+$/i.test(p)) {
+    return res.redirect(301, '/blog');
+  }
+
+  if (/^\/pages?$/i.test(p)) {
+    return res.redirect(301, '/');
+  }
+
+  if (/^\/pages?\//i.test(p)) {
+    let stripped = p.replace(/^\/pages?\//i, '/');
+    if (stripped === '/about-us' || stripped === '/about') return res.redirect(301, '/about');
+    if (stripped === '/contact-us' || stripped === '/contact') return res.redirect(301, '/contact');
+    if (stripped === '/terms-and-conditions' || stripped === '/terms') return res.redirect(301, '/terms-and-conditions');
+    if (stripped === '/privacy-policy') return res.redirect(301, '/privacy-policy');
+    if (stripped === '/ecommerce-erp') return res.redirect(301, '/e-commerce-erp');
+    if (stripped === '/pricing') return res.redirect(301, '/pricing');
+    if (stripped === '/blog' || /^\/[0-9]+$/.test(stripped)) return res.redirect(301, '/blog');
+    return res.redirect(301, stripped);
+  }
+
+  next();
+});
+
 // Middleware
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));

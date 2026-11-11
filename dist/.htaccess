@@ -19,8 +19,30 @@ Options -Indexes -MultiViews
     RewriteCond %{DOCUMENT_ROOT}/%1 !-d
     RewriteRule ^ /%1 [R=301,NE,L]
 
-    # 3. 301 Redirects
+    # 3. 301 Permanent Redirects (Canonical normalization, legacy CMS aliases, and /page/ removal)
     RewriteRule ^ecommerce-erp/?$ /e-commerce-erp [R=301,L,NC]
+    RewriteRule ^about-us/?$ /about [R=301,L,NC]
+    RewriteRule ^contact-us/?$ /contact [R=301,L,NC]
+    RewriteRule ^terms/?$ /terms-and-conditions [R=301,L,NC]
+
+    # WordPress / CMS pagination: e.g. /blog/page/2 or /page/2 -> /blog
+    RewriteRule ^blog/pages?/[0-9]+/?$ /blog [R=301,L,NC]
+    RewriteRule ^pages?/[0-9]+/?$ /blog [R=301,L,NC]
+
+    # Specific legacy /page/ and /pages/ alias redirects
+    RewriteRule ^pages?/(?:about-us|about)/?$ /about [R=301,L,NC]
+    RewriteRule ^pages?/(?:contact-us|contact)/?$ /contact [R=301,L,NC]
+    RewriteRule ^pages?/(?:terms-and-conditions|terms)/?$ /terms-and-conditions [R=301,L,NC]
+    RewriteRule ^pages?/privacy-policy/?$ /privacy-policy [R=301,L,NC]
+    RewriteRule ^pages?/(?:ecommerce-erp|e-commerce-erp)/?$ /e-commerce-erp [R=301,L,NC]
+    RewriteRule ^pages?/pricing/?$ /pricing [R=301,L,NC]
+    RewriteRule ^pages?/blog/?$ /blog [R=301,L,NC]
+
+    # Empty /page or /pages -> /
+    RewriteRule ^pages?/?$ / [R=301,L,NC]
+
+    # Generic legacy /page/:slug or /pages/:slug -> /:slug
+    RewriteRule ^pages?/(.+)$ /$1 [R=301,L,NE]
 
     # 4. Direct API Endpoints for cPanel Backend
     RewriteRule ^api/upload/?$ api/upload.php [L,QSA]
