@@ -39,6 +39,17 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     console.error('Application Render Error:', error, errorInfo);
   }
+  handleResetAndReload = () => {
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem('vellko_cached_blogs');
+      localStorage.removeItem('vellko_cached_categories');
+      if (typeof caches !== 'undefined') {
+        caches.keys().then(keys => keys.forEach(k => caches.delete(k))).catch(() => {});
+      }
+    } catch (e) {}
+    window.location.href = window.location.pathname + '?refresh=' + Date.now();
+  };
   render() {
     if (this.state.hasError) {
       return (
@@ -46,7 +57,7 @@ class ErrorBoundary extends React.Component {
           <h2 style={{ color: '#DC1436' }}>Something went wrong loading this view.</h2>
           <p style={{ color: '#666' }}>{this.state.error?.message || 'Unknown error'}</p>
           <button 
-            onClick={() => { sessionStorage.clear(); window.location.reload(); }}
+            onClick={this.handleResetAndReload}
             style={{ padding: '10px 20px', background: '#DC1436', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', marginTop: '16px' }}
           >
             Reload Page

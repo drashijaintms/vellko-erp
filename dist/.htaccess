@@ -1,5 +1,18 @@
 Options -Indexes -MultiViews
 
+<IfModule mod_headers.c>
+    # Never cache dynamic HTML / PHP pages so browsers and crawlers immediately receive updated script bundles
+    <FilesMatch "\.(html|htm|php)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+        Header set Expires 0
+    </FilesMatch>
+    # Cache hashed production assets
+    <FilesMatch "\.(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|eot)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
+
 <IfModule mod_dir.c>
     DirectorySlash Off
 </IfModule>
