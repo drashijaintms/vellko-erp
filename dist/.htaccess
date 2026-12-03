@@ -70,7 +70,7 @@ Options -Indexes -MultiViews
 
     # 4. Direct API Endpoints for cPanel Backend (preserve Authorization header)
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-    RewriteRule ^api/auth/?(.*)$ api/auth.php?path=$1 [L,QSA]
+    RewriteRule ^api/auth(?:/(.*))?$ api/auth.php?path=$1 [L,QSA]
     RewriteRule ^api/upload/?$ api/upload.php [L,QSA]
     RewriteRule ^api/uploads/?$ api/uploads.php [L,QSA]
     RewriteRule ^api/blogs/?(.*)$ api/blogs.php?path=$1 [L,QSA]

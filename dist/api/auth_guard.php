@@ -54,7 +54,7 @@ function verifyAdminPassword(string $password): bool {
         $iterations = (int)$parts[1];
         $salt = $parts[2];
         $expectedHash = $parts[3];
-        $computed = hash_pbkdf2('sha256', $password, $salt, $iterations, 32, false);
+        $computed = bin2hex(hash_pbkdf2('sha256', $password, $salt, $iterations, 32, true));
         return hash_equals($expectedHash, $computed);
     }
     return password_verify($password, $stored);
