@@ -426,9 +426,14 @@ export default function RichTextEditor({ value, onChange, height = 460 }) {
             new Promise((resolve) => {
               const formData = new FormData();
               formData.append('image', blobInfo.blob(), blobInfo.filename());
+              const token = typeof window !== 'undefined' ? sessionStorage.getItem('adminToken') : null;
+              const headers = token
+                ? { Authorization: `Bearer ${token}`, 'X-Admin-Token': token }
+                : {};
 
               fetch('/api/upload', {
                 method: 'POST',
+                headers,
                 body: formData
               })
                 .then(async (res) => {

@@ -61,11 +61,25 @@ const generateDefaultSchema = (currentTitle, currentSlug) => {
 
 
 export default function BlogAdmin() {
-  // Authentication state
-  const [isLoggedIn, setIsLoggedIn] = useState(!!sessionStorage.getItem('adminToken'));
+  // Authentication state & helper
+  const getAuthHeaders = (extra = {}) => {
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('adminToken') : null;
+    if (!token) return extra;
+    return {
+      ...extra,
+      Authorization: `Bearer ${token}`,
+      'X-Admin-Token': token
+    };
+  };
+
+  const [isLoggedIn, setIsLoggedIn] = useState(() => {
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('adminToken') : null;
+    return !!token && token !== 'vellko-logged-in-token-9988';
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // Dashboard Tab state
   const [activeTab, setActiveTab] = useState('cms_blogs'); // 'dashboard' | 'categories' | 'contact' | 'newsletter' | 'cms_pages' | 'cms_blogs' | 'new' | 'edit' | 'trash' | 'media'
@@ -159,6 +173,7 @@ export default function BlogAdmin() {
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData
       });
       const contentType = res.headers.get('content-type') || '';
@@ -201,6 +216,7 @@ export default function BlogAdmin() {
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData
       });
       const contentType = res.headers.get('content-type') || '';
@@ -232,7 +248,7 @@ export default function BlogAdmin() {
   // Fetch uploaded images list
   const fetchUploadedImages = async () => {
     try {
-      const res = await fetch('/api/uploads');
+      const res = await fetch('/api/uploads', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -299,7 +315,7 @@ export default function BlogAdmin() {
 
       // 2. Fetch trashed blogs
       try {
-        const trashRes = await fetch('/api/blogs?active=0');
+        const trashRes = await fetch('/api/blogs?active=0', { headers: getAuthHeaders() });
         const trashType = trashRes.headers.get('content-type') || '';
         if (trashRes.ok && trashType.includes('application/json')) {
           const trashData = await trashRes.json();
@@ -330,7 +346,7 @@ export default function BlogAdmin() {
   // Load all contact inquiries with resilient fallback
   const fetchInquiries = async () => {
     try {
-      const response = await fetch('/api/contact');
+      const response = await fetch('/api/contact', { headers: getAuthHeaders() });
       const contentType = response.headers.get('content-type') || '';
       if (response.ok && contentType.includes('application/json')) {
         const data = await response.json();
@@ -341,17 +357,6 @@ export default function BlogAdmin() {
         }
       }
     } catch (err) {
-      try {
-        const staticRes = await fetch('/data/inquiries.json');
-        if (staticRes.ok) {
-          const staticData = await staticRes.json();
-          if (Array.isArray(staticData)) {
-            setInquiries(staticData);
-            return;
-          }
-        }
-      } catch (fErr) { /* ignore */ }
-
       try {
         const cached = localStorage.getItem('vellko_cached_inquiries');
         if (cached) {
@@ -366,12 +371,25 @@ export default function BlogAdmin() {
   };
 
   useEffect(() => {
-    if (isLoggedIn) {
-      fetchBlogs();
-      fetchCategories();
-      fetchInquiries();
-      fetchUploadedImages();
-    }
+    if (!isLoggedIn) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const authRes = await fetch('/api/auth', { headers: getAuthHeaders() });
+        if (authRes.status === 401 && !cancelled) {
+          sessionStorage.removeItem('adminToken');
+          setIsLoggedIn(false);
+          return;
+        }
+      } catch (e) {}
+      if (!cancelled) {
+        fetchBlogs();
+        fetchCategories();
+        fetchInquiries();
+        fetchUploadedImages();
+      }
+    })();
+    return () => { cancelled = true; };
   }, [isLoggedIn]);
 
   // Category CRUD Handlers
@@ -418,13 +436,13 @@ export default function BlogAdmin() {
       if (isEdit) {
         res = await fetch(`/api/categories/${catId}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(catPayload)
         });
       } else {
         res = await fetch('/api/categories', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(catPayload)
         });
       }
@@ -481,7 +499,10 @@ export default function BlogAdmin() {
     });
 
     try {
-      const res = await fetch(`/api/categories/${catId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/categories/${catId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
       if (res.ok) {
         showToast('Category deleted from database!', 'success');
       } else {
@@ -497,15 +518,30 @@ export default function BlogAdmin() {
     }
   };
 
-  // Handle Login Submission
-  const handleLogin = (e) => {
+  // Handle Login Submission (Server-Side Verified)
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (email === 'admin@vellkoerp.com' && password === 'admin123') {
-      sessionStorage.setItem('adminToken', 'vellko-logged-in-token-9988');
-      setIsLoggedIn(true);
-      setLoginError('');
-    } else {
-      setLoginError('Invalid email or password. Hint: admin@vellkoerp.com / admin123');
+    setLoginError('');
+    setIsLoggingIn(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.authenticated && data.token) {
+        sessionStorage.setItem('adminToken', data.token);
+        setIsLoggedIn(true);
+        setPassword('');
+        setLoginError('');
+      } else {
+        setLoginError(data.error || 'Invalid email or password.');
+      }
+    } catch (err) {
+      setLoginError('Unable to reach authentication server. Please try again.');
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -645,7 +681,7 @@ export default function BlogAdmin() {
       if (editingBlog && blogId) {
         response = await fetch(`/api/blogs/${encodeURIComponent(blogId)}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload)
         });
 
@@ -653,14 +689,14 @@ export default function BlogAdmin() {
         if (!response.ok) {
           response = await fetch('/api/blogs', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ ...payload, _id: String(blogId), id: blogId, _method: 'PUT' })
           });
         }
       } else {
         response = await fetch('/api/blogs', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload)
         });
       }
@@ -702,7 +738,8 @@ export default function BlogAdmin() {
 
     try {
       const response = await fetch(`/api/blogs/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: getAuthHeaders()
       });
       if (response.ok) {
         showToast('Blog moved to Trash Bin', 'success');
@@ -721,14 +758,15 @@ export default function BlogAdmin() {
     const id = blog._id || blog.id;
     try {
       const res = await fetch(`/api/blogs/${id}/restore`, {
-        method: 'POST'
+        method: 'POST',
+        headers: getAuthHeaders()
       });
       if (res.ok) {
         showToast('Blog restored to active posts!', 'success');
       } else {
         await fetch(`/api/blogs/${id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ active: 1, status: 'Published' })
         });
         showToast('Blog restored to active posts!', 'success');
@@ -751,7 +789,8 @@ export default function BlogAdmin() {
 
     try {
       const response = await fetch(`/api/blogs/${id}?permanent=1`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: getAuthHeaders()
       });
       if (response.ok) {
         showToast('Blog permanently deleted from database!', 'success');
@@ -773,7 +812,10 @@ export default function BlogAdmin() {
     for (const b of trashBlogs) {
       const id = b._id || b.id;
       try {
-        await fetch(`/api/blogs/${id}?permanent=1`, { method: 'DELETE' });
+        await fetch(`/api/blogs/${id}?permanent=1`, {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        });
       } catch (e) {}
     }
     showToast('Trash bin emptied.', 'success');
@@ -786,7 +828,8 @@ export default function BlogAdmin() {
 
     try {
       const response = await fetch(`/api/contact/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: getAuthHeaders()
       });
       if (response.ok) {
         fetchInquiries();
@@ -804,7 +847,7 @@ export default function BlogAdmin() {
     try {
       const response = await fetch(`/api/blogs/${blogId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ isFeatured: !blog.isFeatured })
       });
       if (response.ok) {
@@ -822,7 +865,7 @@ export default function BlogAdmin() {
     try {
       const response = await fetch(`/api/blogs/${blogId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ status: nextStatus })
       });
       if (response.ok) {
@@ -837,7 +880,10 @@ export default function BlogAdmin() {
   const handleSeedDatabase = async () => {
     if (!window.confirm('Seed database with default mockup blogs? This only inserts if MySQL table is empty.')) return;
     try {
-      const response = await fetch('/api/blogs/seed', { method: 'POST' });
+      const response = await fetch('/api/blogs/seed', {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
       const data = await response.json();
       showToast(data.message, 'success');
       fetchBlogs();
@@ -883,16 +929,10 @@ export default function BlogAdmin() {
               />
             </div>
 
-            <button type="submit" className="login-btn-submit">
-              Sign In <ArrowRight size={18} />
+            <button type="submit" className="login-btn-submit" disabled={isLoggingIn}>
+              {isLoggingIn ? 'Signing In...' : <>Sign In <ArrowRight size={18} /></>}
             </button>
           </form>
-
-          <div className="login-hints">
-            <p><strong>Demo Credentials:</strong></p>
-            <p>User: <code>admin@vellkoerp.com</code></p>
-            <p>Pass: <code>admin123</code></p>
-          </div>
         </div>
       </div>
     );

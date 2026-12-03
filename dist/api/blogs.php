@@ -1,13 +1,15 @@
 <?php
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Admin-Token');
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
+
+require_once __DIR__ . '/auth_guard.php';
 
 // --- MySQL Database Configuration ---
 $dbHost = 'localhost';
@@ -302,16 +304,17 @@ function extractAndSaveBase64Images($content, $blogTitle = 'blog') {
     if (empty($cleanTitle)) $cleanTitle = 'blog-image';
 
     $pattern = '/data:image\/([a-zA-Z0-9+]+);base64,([a-zA-Z0-9+\/=\r\n]+)/';
+    $allowedExts = ['jpeg' => 'jpg', 'jpg' => 'jpg', 'png' => 'png', 'webp' => 'webp', 'gif' => 'gif'];
     
     $counter = 1;
-    $updated = preg_replace_callback($pattern, function($matches) use ($uploadDir, $cleanTitle, &$counter) {
-        $ext = strtolower($matches[1]);
-        if ($ext === 'jpeg') $ext = 'jpg';
-        if (strpos($ext, 'svg') !== false) $ext = 'svg';
+    $updated = preg_replace_callback($pattern, function($matches) use ($uploadDir, $cleanTitle, &$counter, $allowedExts) {
+        $rawExt = strtolower($matches[1]);
+        if (!isset($allowedExts[$rawExt])) return '';
+        $ext = $allowedExts[$rawExt];
 
         $rawBase64 = str_replace(["\r", "\n", ' '], '', $matches[2]);
-        $binary = base64_decode($rawBase64);
-        if (!$binary) return $matches[0];
+        $binary = base64_decode($rawBase64, true);
+        if (!$binary || @getimagesizefromstring($binary) === false) return '';
 
         $filename = "{$cleanTitle}-{$counter}-" . time() . ".{$ext}";
         $counter++;
@@ -335,6 +338,7 @@ $path = isset($_GET['path']) ? trim($_GET['path'], '/') : '';
 
 // 0. Diagnostic status route: /api/blogs/status or ?action=status
 if ($path === 'status' || (isset($_GET['action']) && $_GET['action'] === 'status')) {
+    requireAdminAuth();
     $pdo = getPDO();
     $cols = [];
     if ($pdo) {
@@ -400,6 +404,14 @@ if ($method === 'GET') {
     $isFeatured = isset($_GET['isFeatured']) ? filter_var($_GET['isFeatured'], FILTER_VALIDATE_BOOLEAN) : null;
     $activeFilter = $_GET['active'] ?? null;
     $isTrash = isset($_GET['trash']) || $activeFilter === '0' || $status === 'Trash';
+
+    // Only authenticated admins can list trashed, draft, or unrestricted blog sets
+    if ($isTrash || $activeFilter === 'all' || ($status !== null && $status !== 'Published')) {
+        requireAdminAuth();
+    }
+    if (!isAdminAuthenticated()) {
+        $status = 'Published';
+    }
 
     if ($pdo) {
         $sql = "SELECT * FROM blogs WHERE 1=1";
@@ -643,22 +655,8 @@ if ($method === 'POST') {
     $raw = file_get_contents('php://input');
     $body = json_decode($raw, true) ?: [];
 
-    // Restore Trashed Blog
-    if (strpos($path, 'restore') !== false || substr($path, -8) === '/restore') {
-        $id = explode('/', $path)[0];
-        $pdo = getPDO();
-        if ($pdo) {
-            $stmt = $pdo->prepare("UPDATE blogs SET active = 1, status = 'Published', updatedAt = ? WHERE _id = ? OR id = ? OR slug = ?");
-            $stmt->execute([date('c'), $id, $id, $id]);
-        }
-        $allBlogs = getBlogs(false);
-        saveBlogsBackup($allBlogs);
-        echo json_encode(['message' => 'Blog restored successfully']);
-        exit;
-    }
-
-    // View Counter Increment
-    if (strpos($path, 'view') !== false || substr($path, -5) === '/view') {
+    // View Counter Increment (public, increments view counter only)
+    if (preg_match('#/view$#', $path) || $path === 'view') {
         $id = explode('/', $path)[0];
         $pdo = getPDO();
         $updatedViews = 1;
@@ -683,6 +681,22 @@ if ($method === 'POST') {
         exit;
     }
 
+    requireAdminAuth();
+
+    // Restore Trashed Blog
+    if (strpos($path, 'restore') !== false || substr($path, -8) === '/restore') {
+        $id = explode('/', $path)[0];
+        $pdo = getPDO();
+        if ($pdo) {
+            $stmt = $pdo->prepare("UPDATE blogs SET active = 1, status = 'Published', updatedAt = ? WHERE _id = ? OR id = ? OR slug = ?");
+            $stmt->execute([date('c'), $id, $id, $id]);
+        }
+        $allBlogs = getBlogs(false);
+        saveBlogsBackup($allBlogs);
+        echo json_encode(['message' => 'Blog restored successfully']);
+        exit;
+    }
+
     // Create or Update Blog via POST
     $id = !empty($path) ? $path : ($_GET['id'] ?? $body['_id'] ?? $body['id'] ?? '');
     upsertBlog($id, $body);
@@ -690,6 +704,7 @@ if ($method === 'POST') {
 
 // 3. PUT /api/blogs/:id (Update Blog)
 if ($method === 'PUT') {
+    requireAdminAuth();
     $raw = file_get_contents('php://input');
     $body = json_decode($raw, true) ?: [];
     $id = !empty($path) ? $path : ($_GET['id'] ?? $body['_id'] ?? $body['id'] ?? '');
@@ -698,6 +713,7 @@ if ($method === 'PUT') {
 
 // 4. DELETE /api/blogs/:id (Soft-delete to Trash OR Permanent Delete)
 if ($method === 'DELETE') {
+    requireAdminAuth();
     $id = $path;
     $isPermanent = isset($_GET['permanent']) || isset($_GET['force']);
 

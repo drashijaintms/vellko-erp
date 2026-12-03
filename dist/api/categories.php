@@ -1,13 +1,15 @@
 <?php
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Admin-Token');
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
+
+require_once __DIR__ . '/auth_guard.php';
 
 // --- MySQL Database Configuration ---
 $dbHost = 'localhost';
@@ -204,6 +206,7 @@ if ($method === 'GET') {
 
 // 2. POST /api/categories (Create)
 if ($method === 'POST') {
+    requireAdminAuth();
     $raw = file_get_contents('php://input');
     $body = json_decode($raw, true) ?: [];
 
@@ -262,6 +265,7 @@ if ($method === 'POST') {
 
 // 3. PUT /api/categories/:id (Update)
 if ($method === 'PUT') {
+    requireAdminAuth();
     $raw = file_get_contents('php://input');
     $body = json_decode($raw, true) ?: [];
     $id = $path ?: ($body['id'] ?? null);
@@ -336,6 +340,7 @@ if ($method === 'PUT') {
 
 // 4. DELETE /api/categories/:id (Delete)
 if ($method === 'DELETE') {
+    requireAdminAuth();
     $id = $path;
     if (!$id) {
         http_response_code(400);

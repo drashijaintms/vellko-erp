@@ -1,13 +1,15 @@
 <?php
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Admin-Token');
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
+
+require_once __DIR__ . '/auth_guard.php';
 
 $dbHost = 'localhost';
 $dbPort = '3306';
@@ -67,6 +69,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $path = isset($_GET['path']) ? trim($_GET['path'], '/') : '';
 
 if ($method === 'GET') {
+    requireAdminAuth();
     $pdo = getContactPDO();
     if ($pdo) {
         try {
@@ -120,6 +123,7 @@ if ($method === 'POST') {
 }
 
 if ($method === 'DELETE') {
+    requireAdminAuth();
     $id = $path ?: ($_GET['id'] ?? '');
     $pdo = getContactPDO();
     if ($pdo && !empty($id)) {
