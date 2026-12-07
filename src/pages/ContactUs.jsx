@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Globe } from 'lucide-react';
 import heroBg from '../assets/images/contact-hero-bg.jpg';
+import { useClientIp, getClientIp } from '../utils/clientIp';
 
 const FacebookIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -29,6 +30,7 @@ export default function ContactUs() {
     requirements: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const ipAddress = useClientIp();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -41,11 +43,13 @@ export default function ContactUs() {
 
     const pageurl = typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/contact';
     const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '/contact';
+    const resolvedIp = ipAddress || (await getClientIp());
 
     const payload = {
       type: 'contactform',
       pageurl: pageurl,
       sourcePage: sourcePage,
+      ipaddress: resolvedIp,
       fullName: formData.fullName,
       name: formData.fullName,
       workEmail: formData.workEmail,
@@ -104,12 +108,14 @@ export default function ContactUs() {
     const hasData = formData.fullName || formData.phoneNumber || formData.workEmail || formData.companyName || formData.jobTitle || formData.requirements;
     const pageurl = typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/contact';
     const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '/contact';
+    const resolvedIp = ipAddress || (await getClientIp());
 
     const callPayload = {
       type: 'contactform',
       action: 'call_now',
       pageurl: pageurl,
       sourcePage: sourcePage,
+      ipaddress: resolvedIp,
       fullName: formData.fullName || 'Direct Caller',
       name: formData.fullName || 'Direct Caller',
       workEmail: formData.workEmail || 'N/A',
@@ -167,6 +173,7 @@ export default function ContactUs() {
             <form onSubmit={handleSubmit}>
               <input type="hidden" name="type" value="contactform" />
               <input type="hidden" name="pageurl" value={typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/contact'} />
+              <input type="hidden" name="ipaddress" value={ipAddress} />
               <div className="contact-form-grid">
                 <div className="contact-form-group">
                   <label htmlFor="fullName" className="contact-label">Full Name</label>

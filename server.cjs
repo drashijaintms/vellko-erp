@@ -951,14 +951,32 @@ app.post('/api/blogs/seed', async (req, res) => {
   }
 });
 
+// Helper to resolve client IP address from request headers/socket
+function getRequestClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
+  return (req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+}
+
+app.get('/api/ip', (req, res) => {
+  res.json({ ip: getRequestClientIp(req) });
+});
+
 // 6. POST /api/contact - Save contact inquiries
 app.post('/api/contact', async (req, res) => {
   try {
-    const { fullName, workEmail, email, phoneNumber, phone, companyName, company, jobTitle, companySize, requirements, message, sourcePage } = req.body;
+    const { fullName, workEmail, email, phoneNumber, phone, companyName, company, jobTitle, companySize, requirements, message, sourcePage, ipaddress, ipAddress } = req.body;
     const finalEmail = workEmail || email;
     const finalPhone = phoneNumber || phone || '';
     const finalCompany = companyName || company || '';
     const finalReqs = requirements || message || '';
+    const resolvedIp = (ipaddress || ipAddress || '').trim() || getRequestClientIp(req);
 
     if (!fullName || !finalEmail) {
       return res.status(400).json({ message: 'Full name and email are required.' });
@@ -974,6 +992,7 @@ app.post('/api/contact', async (req, res) => {
       companySize: companySize || '1-10 employees',
       requirements: finalReqs,
       sourcePage: sourcePage || '/contact',
+      ipaddress: resolvedIp,
       createdAt: new Date().toISOString()
     };
 
@@ -1026,7 +1045,8 @@ app.post('/api/contact', async (req, res) => {
           jobTitle: newInquiry.jobTitle,
           companySize: newInquiry.companySize,
           requirements: newInquiry.requirements,
-          message: newInquiry.requirements
+          message: newInquiry.requirements,
+          ipaddress: newInquiry.ipaddress
         })
       }).catch(err => console.warn('Feedxo server forward error:', err.message));
     } catch (fErr) { /* ignore */ }

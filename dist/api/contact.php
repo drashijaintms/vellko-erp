@@ -57,12 +57,38 @@ function getContactPDO() {
                 jobTitle VARCHAR(255) NULL,
                 sourcePage VARCHAR(255) NULL,
                 requirements LONGTEXT NULL,
+                ipaddress VARCHAR(100) NULL,
                 createdAt VARCHAR(50) NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+            $cols = $pdo->query("SHOW COLUMNS FROM inquiries")->fetchAll(PDO::FETCH_COLUMN, 0);
+            if (!in_array('ipaddress', array_map('strtolower', $cols))) {
+                $pdo->exec("ALTER TABLE inquiries ADD COLUMN ipaddress VARCHAR(100) NULL AFTER requirements");
+            }
         } catch (Exception $e) {}
     }
 
     return $pdo;
+}
+
+function getFallbackClientIp(): string {
+    $candidates = [
+        $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '',
+        $_SERVER['HTTP_X_REAL_IP'] ?? '',
+        $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+        $_SERVER['HTTP_CLIENT_IP'] ?? '',
+        $_SERVER['REMOTE_ADDR'] ?? ''
+    ];
+    foreach ($candidates as $raw) {
+        if (empty($raw)) continue;
+        foreach (explode(',', (string)$raw) as $part) {
+            $ip = trim($part);
+            if (filter_var($ip, FILTER_VALIDATE_IP)) {
+                return $ip;
+            }
+        }
+    }
+    return '';
 }
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -88,6 +114,9 @@ if ($method === 'POST') {
     $body = json_decode($raw, true) ?: [];
     $pdo = getContactPDO();
 
+    $rawIp = trim((string)($body['ipaddress'] ?? $body['ipAddress'] ?? $body['ip'] ?? ''));
+    $resolvedIp = filter_var($rawIp, FILTER_VALIDATE_IP) ? $rawIp : getFallbackClientIp();
+
     $inquiry = [
         'fullName' => $body['fullName'] ?? $body['name'] ?? '',
         'email' => $body['email'] ?? '',
@@ -97,12 +126,13 @@ if ($method === 'POST') {
         'jobTitle' => $body['jobTitle'] ?? '',
         'sourcePage' => $body['sourcePage'] ?? '/contact',
         'requirements' => $body['requirements'] ?? $body['message'] ?? '',
+        'ipaddress' => $resolvedIp,
         'createdAt' => date('c')
     ];
 
     if ($pdo) {
         try {
-            $stmt = $pdo->prepare("INSERT INTO inquiries (fullName, email, phone, companyName, companySize, jobTitle, sourcePage, requirements, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO inquiries (fullName, email, phone, companyName, companySize, jobTitle, sourcePage, requirements, ipaddress, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
                 $inquiry['fullName'],
                 $inquiry['email'],
@@ -112,6 +142,7 @@ if ($method === 'POST') {
                 $inquiry['jobTitle'],
                 $inquiry['sourcePage'],
                 $inquiry['requirements'],
+                $inquiry['ipaddress'],
                 $inquiry['createdAt']
             ]);
             $inquiry['id'] = (int)$pdo->lastInsertId();
