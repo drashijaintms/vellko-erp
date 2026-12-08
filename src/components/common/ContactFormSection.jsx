@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Globe } from 'lucide-react';
-import { useClientIp, getClientIp, sanitizePhoneNumber } from '../../utils/clientIp';
+import { useClientIp, sanitizePhoneNumber } from '../../utils/clientIp';
+import {
+  FEEDXO_INGEST_URL,
+  INITIAL_CONTACT_FORM_DATA,
+  hasFilledContactFields,
+  buildContactPayload
+} from '../../utils/contactForm';
 
 const FacebookIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -16,18 +22,8 @@ const InstagramIcon = () => (
   </svg>
 );
 
-const FEEDXO_INGEST_URL = 'https://app.feedxo.io/api/v1/source/b97e30e6-2c7c-42f7-bb52-d78eefc2be23/ingest?api_key=f53c2707f0bf4962b0a21e89ceee057d';
-
 export default function ContactFormSection({ title, subtitle, showHeading = true, customClass }) {
-  const [formData, setFormData] = useState({
-    fullName: '',
-    workEmail: '',
-    phoneNumber: '',
-    companyName: '',
-    jobTitle: '',
-    companySize: '1-10 employees',
-    requirements: ''
-  });
+  const [formData, setFormData] = useState(INITIAL_CONTACT_FORM_DATA);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const ipAddress = useClientIp();
 
@@ -45,28 +41,10 @@ export default function ContactFormSection({ title, subtitle, showHeading = true
     }
     setIsSubmitting(true);
 
-    const pageurl = typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/';
-    const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '/';
-    const resolvedIp = ipAddress || (await getClientIp());
-
-    const payload = {
-      type: 'contactform',
-      pageurl: pageurl,
-      sourcePage: sourcePage,
-      ipaddress: resolvedIp,
-      fullName: formData.fullName,
-      name: formData.fullName,
-      workEmail: formData.workEmail,
-      email: formData.workEmail,
-      phoneNumber: formData.phoneNumber,
-      phone: formData.phoneNumber,
-      companyName: formData.companyName,
-      company: formData.companyName,
-      jobTitle: formData.jobTitle,
-      companySize: formData.companySize,
-      requirements: formData.requirements,
-      message: formData.requirements
-    };
+    const payload = await buildContactPayload(formData, ipAddress, {
+      pageUrl: 'https://vellkoerp.com/',
+      sourcePage: '/'
+    });
 
     try {
       // 1. Send to Feedxo API
@@ -81,22 +59,14 @@ export default function ContactFormSection({ title, subtitle, showHeading = true
       }
 
       // 2. Also save to local backend database
-      const response = await fetch('/api/contact', {
+      await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
       alert(`Thank you, ${formData.fullName}! Your message has been sent successfully.`);
-      setFormData({
-        fullName: '',
-        workEmail: '',
-        phoneNumber: '',
-        companyName: '',
-        jobTitle: '',
-        companySize: '1-10 employees',
-        requirements: ''
-      });
+      setFormData(INITIAL_CONTACT_FORM_DATA);
     } catch (error) {
       console.error('Error submitting contact form:', error);
       alert('Error sending message. Please check your connection.');
@@ -109,32 +79,19 @@ export default function ContactFormSection({ title, subtitle, showHeading = true
     // 1. Open the tel dialer with requested number
     window.location.href = 'tel:+91-7880107201';
 
-    const hasData = formData.fullName || formData.phoneNumber || formData.workEmail || formData.companyName || formData.jobTitle || formData.requirements;
-    const pageurl = typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/';
-    const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '/';
-    const resolvedIp = ipAddress || (await getClientIp());
+    // 2. Do not send anything when the form is completely empty
+    if (!hasFilledContactFields(formData)) {
+      return;
+    }
 
-    const callPayload = {
-      type: 'contactform',
-      action: 'call_now',
-      pageurl: pageurl,
-      sourcePage: sourcePage,
-      ipaddress: resolvedIp,
-      fullName: formData.fullName || 'Direct Caller',
-      name: formData.fullName || 'Direct Caller',
-      workEmail: formData.workEmail || 'N/A',
-      email: formData.workEmail || 'N/A',
-      phoneNumber: formData.phoneNumber || 'N/A',
-      phone: formData.phoneNumber || 'N/A',
-      companyName: formData.companyName || 'N/A',
-      company: formData.companyName || 'N/A',
-      jobTitle: formData.jobTitle || 'N/A',
-      companySize: formData.companySize || '1-10 employees',
-      requirements: formData.requirements ? `[Call Now] ${formData.requirements}` : '[Call Now Clicked]',
-      message: formData.requirements ? `[Call Now] ${formData.requirements}` : '[Call Now Clicked]'
-    };
+    const callPayload = await buildContactPayload(
+      formData,
+      ipAddress,
+      { pageUrl: 'https://vellkoerp.com/', sourcePage: '/' },
+      { isCallNow: true }
+    );
 
-    // Submit details to Feedxo & local backend if entered
+    // Submit details to Feedxo & local backend only when user has entered data
     try {
       fetch(FEEDXO_INGEST_URL, {
         method: 'POST',
@@ -150,17 +107,7 @@ export default function ContactFormSection({ title, subtitle, showHeading = true
         body: JSON.stringify(callPayload)
       }).catch(() => {});
 
-      if (hasData) {
-        setFormData({
-          fullName: '',
-          workEmail: '',
-          phoneNumber: '',
-          companyName: '',
-          jobTitle: '',
-          companySize: '1-10 employees',
-          requirements: ''
-        });
-      }
+      setFormData(INITIAL_CONTACT_FORM_DATA);
     } catch (error) {
       console.error('Error submitting call inquiry:', error);
     }
