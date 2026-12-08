@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Globe } from 'lucide-react';
 import heroBg from '../assets/images/contact-hero-bg.jpg';
-import { useClientIp, getClientIp } from '../utils/clientIp';
+import { useClientIp, getClientIp, sanitizePhoneNumber } from '../utils/clientIp';
 
 const FacebookIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -34,11 +34,16 @@ export default function ContactUs() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const nextValue = name === 'phoneNumber' ? sanitizePhoneNumber(value) : value;
+    setFormData((prev) => ({ ...prev, [name]: nextValue }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!/^\d{10}$/.test(formData.phoneNumber)) {
+      alert('Please enter a valid 10-digit phone number.');
+      return;
+    }
     setIsSubmitting(true);
 
     const pageurl = typeof window !== 'undefined' ? window.location.href : 'https://vellkoerp.com/contact';
@@ -189,7 +194,9 @@ export default function ContactUs() {
 
                 <div className="contact-form-group">
                   <label htmlFor="phoneNumber" className="contact-label">Phone Number</label>
-                  <input type="tel" id="phoneNumber" name="phoneNumber" placeholder="Enter your phone number"
+                  <input type="tel" id="phoneNumber" name="phoneNumber" placeholder="Enter 10-digit phone number"
+                    inputMode="numeric" minLength={10} maxLength={10} pattern="[0-9]{10}"
+                    title="Please enter a 10-digit phone number"
                     value={formData.phoneNumber} onChange={handleChange} className="contact-input" required />
                 </div>
 

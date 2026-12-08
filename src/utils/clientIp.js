@@ -66,3 +66,10 @@ export function useClientIp() {
 
   return ipAddress;
 }
+
+/**
+ * Strips non-digit characters and caps phone input to 10 digits.
+ */
+export function sanitizePhoneNumber(value = '') {
+  return String(value).replace(/\D/g, '').slice(0, 10);
+}
